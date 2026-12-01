@@ -1,0 +1,83 @@
+name: CI
+
+# Runs on every push and pull request: lint + read-only smoke tests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Check formatting
+        run: ruff format --check .
+
+  smoke:
+    name: Smoke tests (headless Chrome)
+    needs: lint
+    # Pull requests from forks have no access to repository secrets, so they skip the browser tests.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HEADLESS: "true"
+      BASE_URL: ${{ vars.BASE_URL }}
+      PATIENT_EMAIL: ${{ secrets.PATIENT_EMAIL }}
+      PATIENT_PASSWORD: ${{ secrets.PATIENT_PASSWORD }}
+      DOCTOR_EMAIL: ${{ secrets.DOCTOR_EMAIL }}
+      DOCTOR_PASSWORD: ${{ secrets.DOCTOR_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run smoke tests
+        run: pytest -m smoke --reruns 1 --reruns-delay 2
+
+      - name: Publish results summary
+        if: always()
+        run: python .github/scripts/junit_summary.py reports/junit.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-reports
+          path: reports/
+          retention-days: 14
+          if-no-files-found: ignore

@@ -1,0 +1,107 @@
+name: Nightly Regression
+
+# Full suite (including the data-changing tests and the two-browser WebRTC test).
+# Runs every night and can be started by hand from the Actions tab.
+on:
+  schedule:
+    - cron: "0 18 * * *"   # 18:00 UTC = 02:00 Malaysia time (UTC+8)
+  workflow_dispatch:
+    inputs:
+      marker:
+        description: "Which tests to run"
+        type: choice
+        default: regression
+        options:
+          - regression
+          - regression and not webrtc
+          - webrtc
+          - smoke
+
+permissions:
+  contents: read
+
+# The tests share the same test accounts and change their data, so two runs must never overlap.
+concurrency:
+  group: live-site-tests
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  regression:
+    name: Regression (headless Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HEADLESS: "true"
+      MARKER: ${{ inputs.marker || 'regression' }}
+      BASE_URL: ${{ vars.BASE_URL }}
+      DOCTOR_DISPLAY_NAME: ${{ vars.DOCTOR_DISPLAY_NAME }}
+      APPT_MONTH: ${{ vars.APPT_MONTH }}
+      APPT_DAY: ${{ vars.APPT_DAY }}
+      APPT_TIME: ${{ vars.APPT_TIME }}
+      PATIENT_EMAIL: ${{ secrets.PATIENT_EMAIL }}
+      PATIENT_PASSWORD: ${{ secrets.PATIENT_PASSWORD }}
+      DOCTOR_EMAIL: ${{ secrets.DOCTOR_EMAIL }}
+      DOCTOR_PASSWORD: ${{ secrets.DOCTOR_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest -m "$MARKER" --reruns 1 --reruns-delay 2
+
+      - name: Publish results summary
+        if: always()
+        run: python .github/scripts/junit_summary.py reports/junit.xml >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-reports
+          path: reports/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  publish-report:
+    name: Publish HTML report to GitHub Pages
+    needs: regression
+    # publish even when tests failed - a failing report is the most useful one
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: regression-reports
+          path: reports
+
+      - name: Prepare site
+        run: |
+          mkdir site
+          cp reports/report.html site/index.html
+          touch site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
