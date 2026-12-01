@@ -98,7 +98,7 @@ jobs:
           cp reports/report.html site/index.html
           touch site/.nojekyll
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
 
