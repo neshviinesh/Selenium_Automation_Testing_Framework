@@ -41,7 +41,7 @@ class Config:
     # Browser. HEADLESS=true is required on CI machines (no display).
     HEADLESS = _flag("HEADLESS")
     WINDOW_SIZE = _env("WINDOW_SIZE", "1920,1080")
-
+    TIMEZONE = _env("TIMEZONE", "Asia/Kuala_Lumpur")
     # timeouts (seconds)
     # Implicit wait is OFF (0): mixing implicit and explicit waits makes timing unpredictable
     # (Selenium docs warn against it). Every wait in the framework is an explicit, named condition.

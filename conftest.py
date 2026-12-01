@@ -55,6 +55,7 @@ def _get_chrome_options():
 
 def _build_driver():
     driver = webdriver.Chrome(options=_get_chrome_options())
+    driver.execute_cdp_cmd("Emulation.setTimezoneOverride", {"timezoneId": Config.TIMEZONE})
     if Config.IMPLICIT_WAIT:
         driver.implicitly_wait(Config.IMPLICIT_WAIT)
     driver.set_page_load_timeout(Config.PAGE_LOAD_TIMEOUT)
