@@ -27,8 +27,8 @@ def pytest_configure(config):
         config.option.xmlpath = str(REPORTS_DIR / "junit.xml")
 
 
-
 # Browser setup
+
 
 def _get_chrome_options():
     """Central place for all browser configuration."""
@@ -117,8 +117,8 @@ def doctor_session(driver):
     return driver
 
 
-
 # Failure evidence: screenshot (embedded + saved as file), page URL and browser console log
+
 
 def _safe_name(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", text)
